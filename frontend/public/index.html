@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#9333ea" />
+    <meta name="description" content="SmartHire - Modern AI-Powered Applicant Tracking System. Streamline your hiring process with intelligent job matching, automated screening, and beautiful candidate management." />
+    <meta name="keywords" content="ATS, Applicant Tracking System, Recruitment, HR, Job Board, Hiring, SmartHire" />
+    <meta name="author" content="SmartHire Team" />
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="SmartHire - Intelligent ATS Platform" />
+    <meta property="og:description" content="Transform your hiring process with AI-powered applicant tracking" />
+    
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SmartHire - Intelligent ATS Platform" />
+    <meta name="twitter:description" content="Transform your hiring process with AI-powered applicant tracking" />
+    
+    <!-- Favicon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>" />
+    
+    <title>SmartHire - Modern ATS Platform</title>
+    
+    <style>
+      /* Prevent flash of unstyled content */
+      #root {
+        min-height: 100vh;
+      }
+      
+      /* Loading animation */
+      .initial-loader {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(135deg, #dbeafe 0%, #f3e8ff 50%, #fce7f3 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        transition: opacity 0.5s ease-out;
+      }
+      
+      .initial-loader.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      
+      .loader-content {
+        text-align: center;
+      }
+      
+      .loader-icon {
+        font-size: 80px;
+        animation: bounce 1s infinite;
+      }
+      
+      .loader-text {
+        margin-top: 20px;
+        font-size: 28px;
+        font-weight: 800;
+        background: linear-gradient(135deg, #2563eb, #9333ea, #ec4899);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      
+      .loader-spinner {
+        margin: 20px auto;
+        width: 60px;
+        height: 60px;
+        border: 4px solid rgba(147, 51, 234, 0.2);
+        border-top-color: #9333ea;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+      
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+      
+      @keyframes bounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-20px); }
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>
+      <div style="padding: 40px; text-align: center; font-family: system-ui, -apple-system, sans-serif;">
+        <h1 style="color: #9333ea;">⚠️ JavaScript Required</h1>
+        <p style="color: #6b7280; font-size: 18px;">
+          You need to enable JavaScript to run SmartHire ATS application.
+        </p>
+      </div>
+    </noscript>
+    
+    <!-- Initial Loading Screen -->
+    <div id="initial-loader" class="initial-loader">
+      <div class="loader-content">
+        <div class="loader-icon">🚀</div>
+        <div class="loader-text">SmartHire</div>
+        <div class="loader-spinner"></div>
+      </div>
+    </div>
+    
+    <div id="root"></div>
+    
+    <script>
+      // Hide loader when React app mounts
+      window.addEventListener('load', function() {
+        setTimeout(function() {
+          const loader = document.getElementById('initial-loader');
+          if (loader) {
+            loader.classList.add('hidden');
+            setTimeout(function() {
+              loader.remove();
+            }, 500);
+          }
+        }, 500);
+      });
+    </script>
+  </body>
+</html>
