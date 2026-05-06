@@ -8,7 +8,7 @@ if defined _OLD_CODEPAGE (
     "%SystemRoot%\System32\chcp.com" 65001 > nul
 )
 
-set VIRTUAL_ENV=D:\Prashanth_N_projects\Smart-Hire-ATS\backend\venv
+set VIRTUAL_ENV=C:\Prashanth_N Projects\Smart-Hire-ATS\backend\venv
 
 if not defined PROMPT set PROMPT=$P$G
 
