@@ -31,10 +31,6 @@ function JobDetails() {
   const [hasApplied, setHasApplied] = useState(false);
   const [applying, setApplying] = useState(false);
 
-  useEffect(() => {
-    fetchJobDetails();
-  }, [jobId]);
-
   const fetchJobDetails = async () => {
     try {
       try {
@@ -78,6 +74,11 @@ function JobDetails() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchJobDetails();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId]);
 
   const handleApply = async (e) => {
     e.preventDefault();

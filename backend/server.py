@@ -4,6 +4,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
+from contextlib import asynccontextmanager
 import os
 import logging
 from pathlib import Path
@@ -35,8 +36,18 @@ JWT_SECRET = os.environ.get('JWT_SECRET', 'smart-hire-secret-key-2024')
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
 
+# Lifespan context manager for startup/shutdown events
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    logger.info("Starting up SmartHire ATS API...")
+    yield
+    # Shutdown
+    logger.info("Shutting down SmartHire ATS API...")
+    client.close()
+
 # Create the main app
-app = FastAPI(title="SmartHire ATS API")
+app = FastAPI(title="SmartHire ATS API", lifespan=lifespan)
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -614,8 +625,8 @@ async def get_job_applications(
     if current_user["role"] != "hr":
         raise HTTPException(status_code=403, detail="Only HR can access this")
     
-    # Verify job belongs to HR
-    job = await db.jobs.find_one({"id": job_id, "hr_id": current_user["id"]})
+    # Allow any HR to view applications for any job
+    job = await db.jobs.find_one({"id": job_id})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     
@@ -642,12 +653,9 @@ async def update_application_status(
     if not application:
         raise HTTPException(status_code=404, detail="Application not found")
     
-    # Verify job belongs to HR
-    job = await db.jobs.find_one({"id": application["job_id"], "hr_id": current_user["id"]})
-    if not job:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
+    # Allow any HR to update application status
     await db.applications.update_one({"id": application_id}, {"$set": {"status": status}})
+    return {"message": "Application status updated"}
     return {"message": "Application status updated"}
 
 @api_router.get("/hr/download-resume/{candidate_id}")
@@ -712,12 +720,13 @@ async def get_hr_analytics(current_user: dict = Depends(get_current_user)):
     if current_user["role"] != "hr":
         raise HTTPException(status_code=403, detail="Only HR can access this")
     
-    total_jobs = await db.jobs.count_documents({"hr_id": current_user["id"]})
-    active_jobs = await db.jobs.count_documents({"hr_id": current_user["id"], "status": "active"})
+    # Show analytics for ALL jobs, not just current HR's jobs
+    total_jobs = await db.jobs.count_documents({})
+    active_jobs = await db.jobs.count_documents({"status": "active"})
     
-    # Get all job IDs for this HR
-    hr_jobs = await db.jobs.find({"hr_id": current_user["id"]}, {"id": 1, "_id": 0}).to_list(100)
-    job_ids = [j["id"] for j in hr_jobs]
+    # Get all job IDs
+    all_jobs = await db.jobs.find({}, {"id": 1, "_id": 0}).to_list(1000)
+    job_ids = [j["id"] for j in all_jobs]
     
     total_applications = await db.applications.count_documents({"job_id": {"$in": job_ids}})
     shortlisted = await db.applications.count_documents({"job_id": {"$in": job_ids}, "status": "shortlisted"})
@@ -769,6 +778,10 @@ async def root():
 async def health_check():
     return {"status": "healthy"}
 
+@app.get("/favicon.ico")
+async def favicon():
+    return Response(status_code=204)  # No content
+
 # Include the router in the main app
 app.include_router(api_router)
 
@@ -780,6 +793,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run(
+        "server:app",
+        host="0.0.0.0",
+        port=port,
+        reload=True,
+        log_level="info"
+    )
