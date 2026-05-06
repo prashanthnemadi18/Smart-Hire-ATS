@@ -47,7 +47,7 @@ function HRDashboard() {
       const headers = { Authorization: `Bearer ${token}` };
       
       const [jobsRes, analyticsRes] = await Promise.all([
-        axios.get(`${API_URL}/api/jobs`, { headers }), // Changed to show all jobs
+        axios.get(`${API_URL}/api/hr/jobs`, { headers }), // Use HR-specific endpoint to show all jobs
         axios.get(`${API_URL}/api/hr/analytics`, { headers })
       ]);
 
@@ -337,7 +337,7 @@ function HRDashboard() {
 
         {/* Job List */}
         <div className="space-y-4">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">Active Job Postings</h2>
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">All Job Postings</h2>
           {jobs.length > 0 ? (
             jobs.map((job) => (
               <motion.div

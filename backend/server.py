@@ -492,7 +492,8 @@ async def get_hr_jobs(current_user: dict = Depends(get_current_user)):
     if current_user["role"] != "hr":
         raise HTTPException(status_code=403, detail="Only HR can access this")
     
-    jobs = await db.jobs.find({"hr_id": current_user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    # Show all jobs regardless of who created them
+    jobs = await db.jobs.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
     
     for job in jobs:
         count = await db.applications.count_documents({"job_id": job["id"]})
@@ -509,11 +510,12 @@ async def update_job_status(
     if current_user["role"] != "hr":
         raise HTTPException(status_code=403, detail="Only HR can update jobs")
     
-    job = await db.jobs.find_one({"id": job_id, "hr_id": current_user["id"]})
+    # Allow any HR to update job status (not just the creator)
+    job = await db.jobs.find_one({"id": job_id})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     
-    if status not in ['active', 'closed']:
+    if status not in ['active', 'closed', 'draft']:
         raise HTTPException(status_code=400, detail="Invalid status")
     
     await db.jobs.update_one({"id": job_id}, {"$set": {"status": status}})
