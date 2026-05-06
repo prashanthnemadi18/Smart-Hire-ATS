@@ -553,14 +553,19 @@ async def apply_for_job(
     candidate_skills = profile.get("skills", [])
     
     if resume:
-        # Read the file content
+        # Read the file content once
         content = await resume.read()
         # Store the original file as binary
         resume_file_data = content
         resume_filename = resume.filename
         resume_content_type = resume.content_type
-        # Extract text from uploaded resume for matching
-        resume_text = await extract_text_from_file(resume)
+        # Extract text from the content we already read
+        if resume.content_type == 'application/pdf':
+            resume_text = extract_text_from_pdf(content)
+        elif resume.content_type == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+            resume_text = extract_text_from_docx(content)
+        else:
+            resume_text = ""
     else:
         # Fall back to profile resume
         resume_text = profile.get("resume_text", "")

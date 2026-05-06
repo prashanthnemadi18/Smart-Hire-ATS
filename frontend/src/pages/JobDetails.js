@@ -133,12 +133,26 @@ function JobDetails() {
         responseType: 'blob'
       });
       
-      // Create a blob from the response
-      const blob = new Blob([response.data], { type: 'text/plain' });
+      // Get the content type from response headers
+      const contentType = response.headers['content-type'] || 'application/pdf';
+      
+      // Get filename from Content-Disposition header if available
+      const contentDisposition = response.headers['content-disposition'];
+      let filename = `${candidateName.replace(/\s+/g, '_')}_resume.pdf`;
+      
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename="?(.+)"?/);
+        if (filenameMatch && filenameMatch[1]) {
+          filename = filenameMatch[1];
+        }
+      }
+      
+      // Create a blob with the correct content type
+      const blob = new Blob([response.data], { type: contentType });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${candidateName.replace(/\s+/g, '_')}_resume.txt`;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
