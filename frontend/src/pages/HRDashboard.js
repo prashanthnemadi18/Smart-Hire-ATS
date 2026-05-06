@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
@@ -42,16 +42,12 @@ function HRDashboard() {
     salary_range: ''
   });
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const headers = { Authorization: `Bearer ${token}` };
       
       const [jobsRes, analyticsRes] = await Promise.all([
-        axios.get(`${API_URL}/api/hr/jobs`, { headers }),
+        axios.get(`${API_URL}/api/jobs`, { headers }), // Changed to show all jobs
         axios.get(`${API_URL}/api/hr/analytics`, { headers })
       ]);
 
@@ -62,7 +58,11 @@ function HRDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handleCreateJob = async (e) => {
     e.preventDefault();

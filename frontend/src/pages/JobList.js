@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import axios from 'axios';
 import { motion } from 'framer-motion';
 import { 
   Search, 
   MapPin, 
-  Briefcase, 
   DollarSign, 
   Clock, 
   ChevronRight, 
@@ -18,7 +16,6 @@ import {
 const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000';
 
 function JobList() {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);

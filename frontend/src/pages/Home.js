@@ -3,14 +3,9 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
   ArrowRight, 
-  CheckCircle, 
-  Users, 
-  Briefcase, 
   BarChart2, 
   Zap, 
-  Globe, 
   Shield, 
-  Search, 
   Cpu 
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
@@ -266,12 +261,12 @@ const Home = () => {
             <span className="text-xl font-bold text-blue-900">SmartHire</span>
           </div>
           <div className="flex justify-center gap-8 mb-8 text-blue-700">
-            <a href="#" className="hover:text-purple-600 transition-colors">About</a>
-            <a href="#" className="hover:text-purple-600 transition-colors">Careers</a>
-            <a href="#" className="hover:text-purple-600 transition-colors">Privacy</a>
-            <a href="#" className="hover:text-purple-600 transition-colors">Terms</a>
+            <button className="hover:text-purple-600 transition-colors">About</button>
+            <button className="hover:text-purple-600 transition-colors">Careers</button>
+            <button className="hover:text-purple-600 transition-colors">Privacy</button>
+            <button className="hover:text-purple-600 transition-colors">Terms</button>
           </div>
-          <p className="text-blue-600">© 2025 SmartHire ATS. All rights reserved.</p>
+          <p className="text-blue-600">© 2026 SmartHire ATS. All rights reserved.</p>
         </div>
       </footer>
     </div>
