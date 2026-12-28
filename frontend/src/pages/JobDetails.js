@@ -1,89 +1,120 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import Navbar from '../components/Navbar';
-import axios from 'axios';
-import { motion } from 'framer-motion';
-import { 
-  MapPin, 
-  DollarSign, 
-  Clock, 
-  Briefcase, 
-  GraduationCap, 
-  Layers, 
-  CheckCircle, 
-  Send, 
-  Loader, 
-  ArrowLeft 
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  FileText,
+  GraduationCap,
+  Loader2,
+  MapPin,
+  Send,
+  Upload,
 } from 'lucide-react';
-
-const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000';
+import Navbar from '../components/Navbar';
+import ApplicantCard from '../components/ApplicantCard';
+import Badge from '../components/ui/Badge';
+import EmptyState from '../components/ui/EmptyState';
+import { CardListSkeleton } from '../components/ui/LoadingSkeleton';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { applicationsApi, candidateApi, hrApi, jobsApi } from '../services/api';
+import {
+  extractApiError,
+  formatDate,
+  parseDownloadFilename,
+  validateResumeFile,
+} from '../utils/formatters';
+import { JOB_STATUS_META } from '../utils/status';
 
 function JobDetails() {
   const { jobId } = useParams();
-  const { user, token } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
+
   const [job, setJob] = useState(null);
   const [applications, setApplications] = useState([]);
+  const [hasApplied, setHasApplied] = useState(false);
+  const [hasProfileResume, setHasProfileResume] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
   const [coverLetter, setCoverLetter] = useState('');
   const [resumeFile, setResumeFile] = useState(null);
-  const [hasApplied, setHasApplied] = useState(false);
+  const [formError, setFormError] = useState('');
   const [applying, setApplying] = useState(false);
 
-  const fetchJobDetails = async () => {
-    try {
-      try {
-        const jobRes = await axios.get(`${API_URL}/api/jobs/${jobId}`);
-        setJob(jobRes.data);
+  const isOwnerHr = Boolean(user && user.role === 'hr' && job && job.hr_id === user.id);
 
-        if (user && token) {
-          if (user.role === 'hr') {
-            const appsRes = await axios.get(`${API_URL}/api/hr/applications/${jobId}`, {
-              headers: { Authorization: `Bearer ${token}` }
-            });
-            setApplications(appsRes.data);
-          } else if (user.role === 'candidate') {
-            const myAppsRes = await axios.get(`${API_URL}/api/candidate/applications`, {
-              headers: { Authorization: `Bearer ${token}` }
-            });
-            const applied = myAppsRes.data.some(app => app.job_id === jobId);
-            setHasApplied(applied);
-          }
-        }
-      } catch (e) {
-        console.error("Backend might be down, using mock data");
-        setJob({
-          id: jobId,
-          title: "Senior React Developer",
-          company: "TechCorp Inc.",
-          location: "Remote",
-          salary_range: "$120k - $150k",
-          type: "Full-time",
-          posted_date: "2023-10-01",
-          skills_required: ["React", "TypeScript", "Node.js", "Redux", "Tailwind CSS"],
-          description: "We are looking for an experienced React developer to join our team. You will be responsible for building high-quality, scalable web applications.",
-          experience_min: 3,
-          experience_max: 5,
-          education_required: "Bachelors in Computer Science"
-        });
+  const fetchJobDetails = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const jobResponse = await jobsApi.get(jobId);
+      const jobData = jobResponse.data;
+      setJob(jobData);
+
+      if (user?.role === 'hr' && jobData.hr_id === user.id) {
+        const appsResponse = await hrApi.getJobApplications(jobId);
+        setApplications(appsResponse.data);
+      } else {
+        setApplications([]);
       }
-    } catch (error) {
-      console.error('Error fetching job details:', error);
+
+      if (user?.role === 'candidate') {
+        const [myAppsRes, profileRes] = await Promise.all([
+          candidateApi.getApplications(),
+          candidateApi.getProfile(),
+        ]);
+        setHasApplied(myAppsRes.data.some((app) => app.job_id === jobId));
+        setHasProfileResume(Boolean(profileRes.data.has_resume));
+      } else {
+        setHasApplied(false);
+        setHasProfileResume(false);
+      }
+    } catch (err) {
+      setError(extractApiError(err, 'Unable to load job details.'));
+      setJob(null);
     } finally {
       setLoading(false);
     }
-  };
+  }, [jobId, user]);
 
   useEffect(() => {
-    fetchJobDetails();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobId]);
+    if (!authLoading) {
+      fetchJobDetails();
+    }
+  }, [authLoading, fetchJobDetails]);
 
-  const handleApply = async (e) => {
-    e.preventDefault();
-    if (!token) {
-      navigate('/login');
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    setFormError('');
+    if (!file) return;
+    const validationError = validateResumeFile(file);
+    if (validationError) {
+      setFormError(validationError);
+      setResumeFile(null);
+      event.target.value = '';
+      return;
+    }
+    setResumeFile(file);
+  };
+
+  const handleApply = async (event) => {
+    event.preventDefault();
+    setFormError('');
+
+    if (!user) {
+      navigate('/login', { state: { from: { pathname: `/jobs/${jobId}` } } });
+      return;
+    }
+
+    if (!resumeFile && !hasProfileResume) {
+      setFormError('Please upload a PDF or DOCX resume to apply.');
       return;
     }
 
@@ -91,25 +122,23 @@ function JobDetails() {
     try {
       const formData = new FormData();
       formData.append('job_id', jobId);
-      formData.append('cover_letter', coverLetter);
+      if (coverLetter.trim()) {
+        formData.append('cover_letter', coverLetter.trim());
+      }
       if (resumeFile) {
         formData.append('resume', resumeFile);
       }
 
-      await axios.post(`${API_URL}/api/applications`, formData, {
-        headers: { 
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-
-      alert('Application submitted successfully!');
+      const response = await applicationsApi.apply(formData);
+      toast.success(
+        `Application submitted! Match score: ${response.data.match_score.toFixed(1)}%`
+      );
       setHasApplied(true);
       setCoverLetter('');
       setResumeFile(null);
       fetchJobDetails();
-    } catch (error) {
-      alert('Error applying: ' + (error.response?.data?.detail || error.message));
+    } catch (err) {
+      setFormError(extractApiError(err, 'Unable to submit application.'));
     } finally {
       setApplying(false);
     }
@@ -117,37 +146,23 @@ function JobDetails() {
 
   const handleStatusUpdate = async (applicationId, newStatus) => {
     try {
-      await axios.put(`${API_URL}/api/hr/applications/${applicationId}/status?status=${newStatus}`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      fetchJobDetails();
-    } catch (error) {
-      alert('Error updating status: ' + (error.response?.data?.detail || error.message));
+      await hrApi.updateApplicationStatus(applicationId, newStatus);
+      setApplications((prev) =>
+        prev.map((app) => (app.id === applicationId ? { ...app, status: newStatus } : app))
+      );
+      toast.success(`Application marked as ${newStatus}.`);
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not update application status.'));
     }
   };
 
   const handleDownloadResume = async (candidateId, candidateName) => {
     try {
-      const response = await axios.get(`${API_URL}/api/hr/download-resume/${candidateId}?job_id=${jobId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        responseType: 'blob'
-      });
-      
-      // Get the content type from response headers
+      const response = await hrApi.downloadResume(candidateId, jobId);
       const contentType = response.headers['content-type'] || 'application/pdf';
-      
-      // Get filename from Content-Disposition header if available
-      const contentDisposition = response.headers['content-disposition'];
-      let filename = `${candidateName.replace(/\s+/g, '_')}_resume.pdf`;
-      
-      if (contentDisposition) {
-        const filenameMatch = contentDisposition.match(/filename="?(.+)"?/);
-        if (filenameMatch && filenameMatch[1]) {
-          filename = filenameMatch[1];
-        }
-      }
-      
-      // Create a blob with the correct content type
+      const fallback = `${candidateName.replace(/\s+/g, '_')}_resume.pdf`;
+      const filename = parseDownloadFilename(response.headers['content-disposition'], fallback);
+
       const blob = new Blob([response.data], { type: contentType });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -157,307 +172,306 @@ function JobDetails() {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-    } catch (error) {
-      alert('Error downloading resume: ' + (error.response?.data?.detail || error.message));
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not download resume.'));
     }
   };
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
-      <div className="min-h-screen bg-white">
+      <div className="min-h-screen bg-slate-50">
         <Navbar />
-        <div className="flex items-center justify-center min-h-[calc(100vh-80px)]">
-          <Loader className="w-12 h-12 text-primary-500 animate-spin" />
-        </div>
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <CardListSkeleton count={2} />
+        </main>
       </div>
     );
   }
 
-  if (!job) {
+  if (error || !job) {
     return (
-      <div className="min-h-screen bg-white">
+      <div className="min-h-screen bg-slate-50">
         <Navbar />
-        <div className="flex flex-col items-center justify-center min-h-[calc(100vh-80px)] text-gray-900">
-          <h2 className="text-2xl font-bold mb-4">Job Not Found</h2>
-          <button onClick={() => navigate('/jobs')} className="btn-primary">Back to Jobs</button>
-        </div>
+        <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <EmptyState
+            icon={AlertCircle}
+            title="Job not available"
+            description={error || 'This job posting could not be found.'}
+            action={
+              <Link to="/jobs" className="btn-primary">
+                <ArrowLeft className="w-4 h-4" />
+                Back to jobs
+              </Link>
+            }
+          />
+        </main>
       </div>
     );
   }
+
+  const jobStatusMeta = JOB_STATUS_META[job.status] || JOB_STATUS_META.active;
 
   return (
-    <div className="min-h-screen bg-white pt-20">
+    <div className="min-h-screen bg-slate-50">
       <Navbar />
-      
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <button 
-          onClick={() => navigate(-1)} 
-          className="flex items-center gap-2 text-blue-600 hover:text-purple-600 mb-8 transition-colors group"
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <Link
+          to={user?.role === 'hr' ? '/hr/dashboard' : '/jobs'}
+          className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 mb-6 transition-colors"
         >
-          <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-          Back to Jobs
-        </button>
+          <ArrowLeft className="w-4 h-4" />
+          Back to {user?.role === 'hr' ? 'dashboard' : 'jobs'}
+        </Link>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2 space-y-8">
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="glass-card p-8"
-            >
-              <div className="flex flex-wrap items-center gap-4 mb-4">
-                <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">{job.title}</h1>
-                {job.type && (
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 border border-blue-300">
-                    {job.type}
-                  </span>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+          {/* Main column */}
+          <div className="lg:col-span-2 space-y-6">
+            <article className="surface-card p-6 sm:p-8 space-y-6">
+              <div>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900">{job.title}</h1>
+                  {job.job_type && <Badge>{job.job_type}</Badge>}
+                  <Badge className={jobStatusMeta.className}>{jobStatusMeta.label}</Badge>
+                </div>
+
+                {job.company && (
+                  <p className="text-base font-medium text-slate-700 mb-3">{job.company}</p>
                 )}
-              </div>
-              
-              <p className="text-xl text-purple-600 mb-6 font-medium">{job.company}</p>
-              
-              <div className="flex flex-wrap gap-6 text-blue-700 mb-8">
-                <span className="flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-purple-600" /> 
-                  {job.location}
-                </span>
-                <span className="flex items-center gap-2">
-                  <DollarSign className="w-5 h-5 text-green-600" /> 
-                  {job.salary_range || "Competitive"}
-                </span>
-                <span className="flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-blue-600" /> 
-                  {new Date(job.posted_date || Date.now()).toLocaleDateString()}
-                </span>
+
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
+                  {job.location && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="w-4 h-4 text-slate-400" />
+                      {job.location}
+                    </span>
+                  )}
+                  {job.salary_range && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-slate-400" />
+                      {job.salary_range}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-slate-400" />
+                    Posted {formatDate(job.created_at)}
+                  </span>
+                </div>
               </div>
 
-              <div className="h-px bg-gray-200 my-8" />
+              <div className="border-t border-slate-200 pt-6">
+                <h2 className="text-base font-semibold text-slate-900 mb-2">About the role</h2>
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                  {job.description}
+                </p>
+              </div>
 
-              <div className="space-y-6">
-                <section>
-                  <h2 className="text-xl font-bold text-blue-900 mb-4 flex items-center gap-2">
-                    <Briefcase className="w-5 h-5 text-blue-600" />
-                    Description
-                  </h2>
-                  <p className="text-blue-800 leading-relaxed whitespace-pre-line">
-                    {job.description}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-xs font-medium text-slate-500 mb-1">Experience</p>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {job.experience_min} – {job.experience_max} years
                   </p>
-                </section>
+                </div>
+                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-xs font-medium text-slate-500 mb-1">Education</p>
+                  <p className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                    <GraduationCap className="w-4 h-4 text-slate-500" />
+                    {job.education_required || 'Not specified'}
+                  </p>
+                </div>
+              </div>
 
-                <section>
-                  <h2 className="text-xl font-bold text-blue-900 mb-4 flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-purple-600" />
-                    Requirements
-                  </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-blue-50 rounded-xl p-4 border border-white/5">
-                      <span className="text-sm text-blue-600 block mb-1">Experience</span>
-                      <span className="font-semibold text-blue-900">{job.experience_min} - {job.experience_max} Years</span>
-                    </div>
-                    <div className="bg-blue-50 rounded-xl p-4 border border-white/5">
-                      <span className="text-sm text-blue-600 block mb-1">Education</span>
-                      <div className="flex items-center gap-2">
-                        <GraduationCap className="w-4 h-4 text-blue-600" />
-                        <span className="font-semibold text-blue-900">{job.education_required || "Not specified"}</span>
-                      </div>
-                    </div>
-                  </div>
-                </section>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 mb-2.5">Required skills</h2>
+                <div className="flex flex-wrap gap-2">
+                  {job.skills_required.map((skill) => (
+                    <Badge key={skill} className="bg-blue-50 text-blue-700 border-blue-100 py-1 px-3">
+                      {skill}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            </article>
 
-                <section>
-                  <h2 className="text-xl font-bold text-blue-900 mb-4 flex items-center gap-2">
-                    <CheckCircle className="w-5 h-5 text-green-600" />
-                    Skills Required
+            {/* Recruiter owner view: ranked applicants */}
+            {isOwnerHr && (
+              <section className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    Applicants ({applications.length})
                   </h2>
-                  <div className="flex flex-wrap gap-2">
-                    {job.skills_required && job.skills_required.map((skill, index) => (
-                      <span key={index} className="px-4 py-2 rounded-lg bg-purple-50 border border-blue-200 text-blue-800">
-                        {skill}
-                      </span>
+                  <p className="text-xs text-slate-500">Sorted by match score</p>
+                </div>
+
+                {applications.length === 0 ? (
+                  <EmptyState
+                    icon={FileText}
+                    title="No applications yet"
+                    description="Candidates who apply to this role will appear here ranked by match score."
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    {applications.map((application) => (
+                      <ApplicantCard
+                        key={application.id}
+                        application={application}
+                        onStatusChange={handleStatusUpdate}
+                        onDownloadResume={handleDownloadResume}
+                      />
                     ))}
                   </div>
-                </section>
-              </div>
-            </motion.div>
-
-            {/* HR View: Applications List */}
-            {user?.role === 'hr' && (
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="glass-card p-8"
-              >
-                <h2 className="text-2xl font-bold text-blue-900 mb-6">Applications ({applications.length})</h2>
-                <div className="space-y-4">
-                  {applications.map((app) => {
-                    const matchScore = app.match_score || 0;
-                    const getMatchScoreColor = (score) => {
-                      if (score >= 70) return { bg: 'bg-green-500/20', text: 'text-green-400', border: 'border-green-500/30', label: 'High Match' };
-                      if (score >= 50) return { bg: 'bg-yellow-500/20', text: 'text-yellow-400', border: 'border-yellow-500/30', label: 'Medium Match' };
-                      return { bg: 'bg-red-500/20', text: 'text-red-400', border: 'border-red-500/30', label: 'Low Match' };
-                    };
-                    const matchColors = getMatchScoreColor(matchScore);
-
-                    return (
-                      <div key={app.id} className="p-6 rounded-xl bg-blue-50 border border-blue-200">
-                        <div className="flex justify-between items-start mb-4">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-2">
-                              <h3 className="text-lg font-bold text-blue-900">{app.candidate_name}</h3>
-                              <div className={`px-3 py-1 rounded-full text-xs font-semibold border ${matchColors.bg} ${matchColors.text} ${matchColors.border}`}>
-                                {matchScore.toFixed(1)}% {matchColors.label}
-                              </div>
-                            </div>
-                            <p className="text-blue-600 text-sm">{app.candidate_email}</p>
-                            <p className="text-purple-600 text-xs mt-1">Applied: {new Date(app.applied_at).toLocaleDateString()}</p>
-                          </div>
-                          <select
-                            value={app.status}
-                            onChange={(e) => handleStatusUpdate(app.id, e.target.value)}
-                            className={`px-3 py-1 rounded-lg text-sm font-semibold border bg-transparent focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                              app.status === 'pending' ? 'text-yellow-400 border-yellow-500/30' :
-                              app.status === 'reviewed' ? 'text-blue-400 border-blue-500/30' :
-                              app.status === 'shortlisted' ? 'text-green-400 border-green-500/30' :
-                              'text-red-400 border-red-500/30'
-                            }`}
-                          >
-                            <option value="pending" className="bg-purple-50 text-blue-800">Pending</option>
-                            <option value="reviewed" className="bg-purple-50 text-blue-800">Reviewed</option>
-                            <option value="shortlisted" className="bg-purple-50 text-blue-800">Shortlisted</option>
-                            <option value="rejected" className="bg-purple-50 text-blue-800">Rejected</option>
-                          </select>
-                        </div>
-
-                        {/* Match Score Progress Bar */}
-                        <div className="mb-4">
-                          <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs text-blue-600">Match Score</span>
-                            <span className={`text-xs font-semibold ${matchColors.text}`}>{matchScore.toFixed(1)}%</span>
-                          </div>
-                          <div className="w-full bg-blue-50 rounded-full h-2 overflow-hidden">
-                            <div 
-                              className={`h-full ${matchColors.bg.replace('/20', '')} transition-all duration-500`}
-                              style={{ width: `${matchScore}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Matched Skills */}
-                        {app.skills_match && app.skills_match.length > 0 && (
-                          <div className="mb-4">
-                            <p className="text-xs text-blue-600 mb-2">Matched Skills:</p>
-                            <div className="flex flex-wrap gap-2">
-                              {app.skills_match.map((skill, idx) => (
-                                <span key={idx} className="px-2 py-1 rounded-md bg-green-500/10 text-green-400 text-xs border border-green-500/20">
-                                  {skill}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        
-                        <div className="bg-black/20 rounded-lg p-4 mb-4">
-                          <p className="text-sm text-blue-600 mb-1">Cover Letter:</p>
-                          <p className="text-blue-800 text-sm">{app.cover_letter || "No cover letter provided."}</p>
-                        </div>
-
-                        <div className="flex gap-4">
-                          <button 
-                            onClick={() => handleDownloadResume(app.candidate_id, app.candidate_name)}
-                            className="text-blue-600 hover:text-purple-600 text-sm font-medium flex items-center gap-1 transition-colors"
-                          >
-                            Download Resume
-                          </button>
-                          <button className="text-blue-600 hover:text-purple-600 text-sm font-medium transition-colors">
-                            View Profile
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {applications.length === 0 && (
-                    <p className="text-purple-600 text-center py-8">No applications yet.</p>
-                  )}
-                </div>
-              </motion.div>
+                )}
+              </section>
             )}
           </div>
 
           {/* Sidebar */}
-          <div className="lg:col-span-1">
-            <motion.div 
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.3 }}
-              className="glass-card p-6 sticky top-24"
-            >
-              {hasApplied ? (
-                <div className="text-center py-8">
-                  <div className="w-16 h-16 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-green-500/30">
-                    <CheckCircle className="w-8 h-8 text-green-400" />
+          <aside className="lg:sticky lg:top-24">
+            <div className="surface-card p-6">
+              {user?.role === 'hr' ? (
+                <div className="space-y-3">
+                  <h2 className="text-base font-semibold text-slate-900">Recruiter summary</h2>
+                  <p className="text-sm text-slate-600">
+                    {isOwnerHr
+                      ? `This posting currently has ${job.applications_count} ${job.applications_count === 1 ? 'application' : 'applications'}.`
+                      : `Posted by ${job.hr_name}. Only the posting owner can review its applicants.`}
+                  </p>
+                  <Link to="/hr/dashboard" className="btn-secondary w-full">
+                    Go to HR dashboard
+                  </Link>
+                </div>
+              ) : hasApplied ? (
+                <div className="text-center py-4 space-y-2">
+                  <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <h3 className="text-xl font-bold text-blue-900 mb-2">Applied Successfully!</h3>
-                  <p className="text-blue-600">
-                    Your application has been sent to the hiring team.
+                  <h2 className="text-base font-semibold text-slate-900">Application submitted</h2>
+                  <p className="text-sm text-slate-600">
+                    Track progress and view your match score in your dashboard.
+                  </p>
+                  <div className="pt-2">
+                    <Link to="/candidate/dashboard" className="btn-secondary w-full">
+                      View my applications
+                    </Link>
+                  </div>
+                </div>
+              ) : job.status !== 'active' ? (
+                <div className="space-y-2 text-center py-3">
+                  <h2 className="text-base font-semibold text-slate-900">Applications closed</h2>
+                  <p className="text-sm text-slate-600">
+                    This position is not accepting new applications right now.
                   </p>
                 </div>
-              ) : user?.role === 'hr' ? (
-                <div className="text-center py-8">
-                  <p className="text-blue-600">
-                    You are viewing this job as an HR/Recruiter.
+              ) : !user ? (
+                <div className="space-y-3">
+                  <h2 className="text-base font-semibold text-slate-900">Apply for this role</h2>
+                  <p className="text-sm text-slate-600">
+                    Sign in with a candidate account to submit your resume and track your status.
                   </p>
-                  <button 
-                    onClick={() => navigate('/hr/dashboard')}
-                    className="mt-4 btn-secondary w-full"
+                  <Link
+                    to="/login"
+                    state={{ from: { pathname: `/jobs/${jobId}` } }}
+                    className="btn-primary w-full"
                   >
-                    Go to Dashboard
-                  </button>
+                    Sign in to apply
+                  </Link>
+                  <Link to="/register" className="btn-secondary w-full">
+                    Create candidate account
+                  </Link>
                 </div>
               ) : (
-                <>
-                  <h3 className="text-xl font-bold text-blue-900 mb-6">Apply Now</h3>
-                  <form onSubmit={handleApply} className="space-y-4">
-                    <div>
-                      <label className="text-sm font-medium text-blue-600 mb-1 block">Resume (Optional)</label>
-                      <input
-                        type="file"
-                        accept=".pdf,.docx"
-                        onChange={(e) => setResumeFile(e.target.files[0])}
-                        className="w-full text-sm text-blue-800 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200 file:cursor-pointer"
-                      />
-                      <p className="text-xs text-purple-600 mt-1">
-                        Upload a new resume or we'll use your profile resume
-                      </p>
-                    </div>
-                    
-                    <div>
-                      <label className="text-sm font-medium text-blue-600 mb-1 block">Cover Letter</label>
-                      <textarea
-                        value={coverLetter}
-                        onChange={(e) => setCoverLetter(e.target.value)}
-                        className="input-field min-h-[150px]"
-                        placeholder="Explain why you're a good fit for this role..."
-                        required
-                      />
-                    </div>
-                    
-                    <button 
-                      type="submit" 
+                <form onSubmit={handleApply} className="space-y-4">
+                  <h2 className="text-base font-semibold text-slate-900">Apply for this role</h2>
+
+                  <div>
+                    <label htmlFor="detail-resume" className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Resume {!hasProfileResume && <span className="text-rose-600">*</span>}
+                    </label>
+                    <input
+                      id="detail-resume"
+                      type="file"
+                      accept=".pdf,.docx"
+                      onChange={handleFileChange}
                       disabled={applying}
-                      className="w-full btn-primary py-3 flex items-center justify-center gap-2"
+                      className="hidden"
+                    />
+                    <label
+                      htmlFor="detail-resume"
+                      className={`flex items-center gap-2.5 px-3 py-3 border border-dashed rounded-lg cursor-pointer transition-colors ${
+                        resumeFile
+                          ? 'border-blue-400 bg-blue-50/50'
+                          : 'border-slate-300 bg-slate-50 hover:border-blue-400'
+                      }`}
                     >
-                      {applying ? <Loader className="w-5 h-5 animate-spin" /> : <Send className="w-4 h-4" />}
-                      Submit Application
-                    </button>
-                  </form>
-                </>
+                      {resumeFile ? (
+                        <>
+                          <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                          <span className="text-xs font-medium text-slate-900 truncate">
+                            {resumeFile.name}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-4 h-4 text-slate-500 shrink-0" />
+                          <span className="text-xs text-slate-600">
+                            {hasProfileResume ? 'Replace saved resume (optional)' : 'Upload PDF or DOCX (max 5 MB)'}
+                          </span>
+                        </>
+                      )}
+                    </label>
+                    {hasProfileResume && !resumeFile && (
+                      <p className="text-xs text-emerald-700 mt-1">
+                        Using your saved profile resume.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="detail-cover-letter" className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Cover letter <span className="text-slate-400 font-normal">(optional)</span>
+                    </label>
+                    <textarea
+                      id="detail-cover-letter"
+                      rows={5}
+                      value={coverLetter}
+                      onChange={(event) => setCoverLetter(event.target.value)}
+                      disabled={applying}
+                      maxLength={5000}
+                      placeholder="Briefly explain why you are a good fit..."
+                      className="input-field resize-y"
+                    />
+                  </div>
+
+                  {formError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <button type="submit" disabled={applying} className="w-full btn-primary">
+                    {applying ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Submitting...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        Submit application
+                      </>
+                    )}
+                  </button>
+                </form>
               )}
-            </motion.div>
-          </div>
+            </div>
+          </aside>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

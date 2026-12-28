@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { UserPlus, User, Mail, Lock, AlertCircle, ArrowLeft, Loader, Briefcase } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Briefcase, Loader2, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { extractApiError } from '../utils/formatters';
 
-const Register = () => {
+function Register() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -14,205 +14,210 @@ const Register = () => {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setError('');
 
-    if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
+    if (formData.name.trim().length < 2) {
+      setError('Please enter your full name.');
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters long.');
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
 
     setLoading(true);
-
     try {
-      const user = await register(formData.name, formData.email, formData.password, formData.role);
-      navigate(`/${user.role}/dashboard`);
+      const user = await register(
+        formData.name.trim(),
+        formData.email.trim(),
+        formData.password,
+        formData.role
+      );
+      navigate(`/${user.role}/dashboard`, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.detail || 'Registration failed. Please try again.');
+      setError(extractApiError(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background Elements */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full z-0 pointer-events-none">
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-primary-500/20 rounded-full blur-[100px] animate-pulse-slow" />
-        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-secondary-500/20 rounded-full blur-[100px] animate-pulse-slow delay-1000" />
-      </div>
-
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
-      >
-        <Link 
-          to="/" 
-          className="inline-flex items-center text-gray-600 hover:text-blue-600 mb-8 transition-colors group"
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-12">
+      <div className="w-full max-w-md mx-auto">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 mb-6 transition-colors"
         >
-          <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-          Back to Home
+          <ArrowLeft className="w-4 h-4" />
+          Back to home
         </Link>
 
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-8">
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl mx-auto flex items-center justify-center mb-6 shadow-lg shadow-blue-500/30">
-              <UserPlus className="w-8 h-8 text-white" />
+        <div className="surface-card p-8">
+          <div className="mb-7">
+            <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center mb-4">
+              <Briefcase className="w-5 h-5 text-white" />
             </div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">Create Account</h2>
-            <p className="text-gray-600">Join SmartHire today</p>
+            <h1 className="text-2xl font-semibold text-slate-900">Create your account</h1>
+            <p className="text-sm text-slate-600 mt-1">
+              Get started as a candidate or recruiter.
+            </p>
           </div>
 
           {error && (
-            <motion.div 
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-start gap-3"
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm"
             >
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
-            </motion.div>
+            </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-300 ml-1">Full Name</label>
-              <div className="relative">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                <input
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  required
-                  className="input-field pl-12"
-                  placeholder="John Doe"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-300 ml-1">Email Address</label>
-              <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  required
-                  className="input-field pl-12"
-                  placeholder="name@company.com"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-300 ml-1">Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                  <input
-                    type="password"
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    required
-                    className="input-field pl-12"
-                    placeholder="••••••"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-300 ml-1">Confirm</label>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                  <input
-                    type="password"
-                    name="confirmPassword"
-                    value={formData.confirmPassword}
-                    onChange={handleChange}
-                    required
-                    className="input-field pl-12"
-                    placeholder="••••••"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-300 ml-1">I am a...</label>
-              <div className="grid grid-cols-2 gap-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <fieldset>
+              <legend className="block text-sm font-medium text-slate-700 mb-1.5">
+                Account type
+              </legend>
+              <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => setFormData({ ...formData, role: 'candidate' })}
-                  className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
+                  onClick={() => setFormData((prev) => ({ ...prev, role: 'candidate' }))}
+                  aria-pressed={formData.role === 'candidate'}
+                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
                     formData.role === 'candidate'
-                      ? 'bg-primary-500/20 border-primary-500 text-primary-400'
-                      : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
+                      ? 'bg-blue-50 border-blue-600 text-blue-700'
+                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  <User className="w-6 h-6" />
-                  <span className="font-medium">Candidate</span>
+                  <User className="w-4 h-4" />
+                  Candidate
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFormData({ ...formData, role: 'hr' })}
-                  className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
+                  onClick={() => setFormData((prev) => ({ ...prev, role: 'hr' }))}
+                  aria-pressed={formData.role === 'hr'}
+                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
                     formData.role === 'hr'
-                      ? 'bg-primary-500/20 border-primary-500 text-primary-400'
-                      : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
+                      ? 'bg-blue-50 border-blue-600 text-blue-700'
+                      : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  <Briefcase className="w-6 h-6" />
-                  <span className="font-medium">Employer</span>
+                  <Briefcase className="w-4 h-4" />
+                  Recruiter
                 </button>
+              </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="register-name" className="block text-sm font-medium text-slate-700 mb-1.5">
+                Full name
+              </label>
+              <input
+                id="register-name"
+                name="name"
+                type="text"
+                autoComplete="name"
+                required
+                minLength={2}
+                value={formData.name}
+                onChange={handleChange}
+                placeholder="Jane Doe"
+                className="input-field"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="register-email" className="block text-sm font-medium text-slate-700 mb-1.5">
+                Email address
+              </label>
+              <input
+                id="register-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="jane@example.com"
+                className="input-field"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="register-password" className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Password
+                </label>
+                <input
+                  id="register-password"
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="Min. 8 characters"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label htmlFor="register-confirm" className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Confirm password
+                </label>
+                <input
+                  id="register-confirm"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                  placeholder="Repeat password"
+                  className="input-field"
+                />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full btn-primary py-4 text-lg shadow-lg shadow-primary-500/25 mt-2"
-            >
+            <button type="submit" disabled={loading} className="w-full btn-primary py-2.5 mt-2">
               {loading ? (
-                <Loader className="w-6 h-6 animate-spin" />
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating account...
+                </>
               ) : (
-                'Create Account'
+                'Create account'
               )}
             </button>
           </form>
 
-          <div className="mt-8 text-center">
-            <p className="text-gray-400">
-              Already have an account?{' '}
-              <Link
-                to="/login"
-                className="text-primary-400 font-semibold hover:text-primary-300 transition-colors"
-              >
-                Sign In
-              </Link>
-            </p>
-          </div>
+          <p className="mt-6 text-center text-sm text-slate-600">
+            Already have an account?{' '}
+            <Link to="/login" className="font-medium text-blue-600 hover:text-blue-700">
+              Sign in
+            </Link>
+          </p>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
-};
+}
 
 export default Register;

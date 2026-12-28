@@ -1,7 +1,7 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import axios from 'axios';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import { authApi, setUnauthorizedHandler, TOKEN_STORAGE_KEY } from '../services/api';
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -13,67 +13,66 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token'));
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [loading, setLoading] = useState(true);
 
-  const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000';
-
-  const fetchUser = async () => {
-    try {
-      const response = await axios.get(`${API_URL}/api/auth/me`);
-      setUser(response.data);
-    } catch (error) {
-      console.error('Failed to fetch user:', error);
-      logout();
-    } finally {
-      setLoading(false);
-    }
-  };
+  const logout = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }, []);
 
   useEffect(() => {
-    if (token) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      fetchUser();
-    } else {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadCurrentUser = async () => {
+      if (!token) {
+        if (isMounted) setLoading(false);
+        return;
+      }
+
+      try {
+        const response = await authApi.me();
+        if (isMounted) setUser(response.data);
+      } catch {
+        if (isMounted) logout();
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadCurrentUser();
+    return () => {
+      isMounted = false;
+    };
+  }, [token, logout]);
+
+  const persistSession = (accessToken, nextUser) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+    setToken(accessToken);
+    setUser(nextUser);
+    return nextUser;
+  };
 
   const login = async (email, password) => {
-    const response = await axios.post(`${API_URL}/api/auth/login`, { email, password });
-    const { access_token, user } = response.data;
-    setToken(access_token);
-    setUser(user);
-    localStorage.setItem('token', access_token);
-    axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
-    return user;
+    const response = await authApi.login({ email, password });
+    const { access_token: accessToken, user: nextUser } = response.data;
+    return persistSession(accessToken, nextUser);
   };
 
   const register = async (name, email, password, role) => {
-    const response = await axios.post(`${API_URL}/api/auth/register`, {
-      name,
-      email,
-      password,
-      role,
-    });
-    const { access_token, user } = response.data;
-    setToken(access_token);
-    setUser(user);
-    localStorage.setItem('token', access_token);
-    axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
-    return user;
-  };
-
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem('token');
-    delete axios.defaults.headers.common['Authorization'];
+    const response = await authApi.register({ name, email, password, role });
+    const { access_token: accessToken, user: nextUser } = response.data;
+    return persistSession(accessToken, nextUser);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, logout, loading, API_URL }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
