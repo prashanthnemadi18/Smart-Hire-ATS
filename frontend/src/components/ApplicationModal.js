@@ -1,285 +1,211 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Upload, FileText, AlertCircle, Loader } from 'lucide-react';
-import axios from 'axios';
+import { AlertCircle, FileText, Loader2, Upload } from 'lucide-react';
+import Modal from './ui/Modal';
+import { applicationsApi } from '../services/api';
+import { extractApiError, validateResumeFile } from '../utils/formatters';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000';
-
-const ACCEPTED_FILE_TYPES = ['.pdf', '.docx'];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB in bytes
-
-function ApplicationModal({ isOpen, onClose, jobId, jobTitle, token, onSuccess }) {
+function ApplicationModal({ isOpen, onClose, job, hasProfileResume = false, onSuccess }) {
   const [resumeFile, setResumeFile] = useState(null);
   const [coverLetter, setCoverLetter] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [error, setError] = useState('');
 
-  const validateFile = (file) => {
-    if (!file) {
-      return 'Please select a file';
-    }
-
-    const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
-    if (!ACCEPTED_FILE_TYPES.includes(fileExtension)) {
-      return 'Please upload a PDF or DOCX file';
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      return 'File size must be less than 5MB';
-    }
-
-    if (file.size === 0) {
-      return 'The uploaded file appears to be empty';
-    }
-
-    return null;
+  const resetAndClose = () => {
+    if (isSubmitting) return;
+    setResumeFile(null);
+    setCoverLetter('');
+    setUploadProgress(0);
+    setError('');
+    onClose();
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    setError(null);
-    
-    if (file) {
-      const validationError = validateFile(file);
-      if (validationError) {
-        setError(validationError);
-        setResumeFile(null);
-        e.target.value = '';
-      } else {
-        setResumeFile(file);
-      }
-    }
-  };
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    setError('');
+    if (!file) return;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    
-    const validationError = validateFile(resumeFile);
+    const validationError = validateResumeFile(file);
     if (validationError) {
       setError(validationError);
+      setResumeFile(null);
+      event.target.value = '';
+      return;
+    }
+    setResumeFile(file);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!job) return;
+
+    if (!resumeFile && !hasProfileResume) {
+      setError('Please upload a PDF or DOCX resume to submit your application.');
       return;
     }
 
+    if (resumeFile) {
+      const validationError = validateResumeFile(resumeFile);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
+
     setIsSubmitting(true);
-    setError(null);
+    setError('');
     setUploadProgress(0);
 
     try {
       const formData = new FormData();
-      formData.append('job_id', jobId);
-      formData.append('resume', resumeFile);
+      formData.append('job_id', job.id);
+      if (resumeFile) {
+        formData.append('resume', resumeFile);
+      }
       if (coverLetter.trim()) {
         formData.append('cover_letter', coverLetter.trim());
       }
 
-      const response = await axios.post(
-        `${API_URL}/api/applications`,
-        formData,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'multipart/form-data'
-          },
-          onUploadProgress: (progressEvent) => {
-            const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            setUploadProgress(progress);
-          }
+      const response = await applicationsApi.apply(formData, (progressEvent) => {
+        if (progressEvent.total) {
+          setUploadProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
         }
-      );
+      });
 
-      // Success
       if (onSuccess) {
         onSuccess(response.data);
       }
-      handleClose();
+      setResumeFile(null);
+      setCoverLetter('');
+      setUploadProgress(0);
+      onClose();
     } catch (err) {
-      console.error('Application submission error:', err);
-      
-      if (err.response?.data?.detail) {
-        setError(err.response.data.detail);
-      } else if (err.response?.status === 400) {
-        setError('Unable to process your application. Please check your resume file.');
-      } else if (err.response?.status === 404) {
-        setError('This job is no longer accepting applications');
-      } else if (err.message === 'Network Error') {
-        setError('Upload failed. Please check your connection and try again');
-      } else {
-        setError('An error occurred. Please try again');
-      }
+      setError(extractApiError(err, 'Failed to submit application. Please try again.'));
     } finally {
       setIsSubmitting(false);
       setUploadProgress(0);
     }
   };
 
-  const handleClose = () => {
-    if (!isSubmitting) {
-      setResumeFile(null);
-      setCoverLetter('');
-      setError(null);
-      setUploadProgress(0);
-      onClose();
-    }
-  };
-
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={handleClose}
-          className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        />
+    <Modal
+      isOpen={isOpen}
+      onClose={resetAndClose}
+      title="Apply for position"
+      subtitle={job?.title}
+      busy={isSubmitting}
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label htmlFor="modal-resume-upload" className="block text-sm font-medium text-slate-700 mb-1.5">
+            Resume {!hasProfileResume && <span className="text-rose-600">*</span>}
+          </label>
+          <input
+            id="modal-resume-upload"
+            type="file"
+            accept=".pdf,.docx"
+            onChange={handleFileChange}
+            disabled={isSubmitting}
+            className="hidden"
+          />
+          <label
+            htmlFor="modal-resume-upload"
+            className={`flex items-center gap-3 w-full px-4 py-5 border border-dashed rounded-lg cursor-pointer transition-colors ${
+              resumeFile
+                ? 'border-blue-400 bg-blue-50/50'
+                : 'border-slate-300 bg-slate-50 hover:border-blue-400 hover:bg-blue-50/30'
+            } ${isSubmitting ? 'opacity-60 cursor-not-allowed' : ''}`}
+          >
+            {resumeFile ? (
+              <>
+                <FileText className="w-6 h-6 text-blue-600 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-slate-900 truncate">{resumeFile.name}</p>
+                  <p className="text-xs text-slate-500">{(resumeFile.size / 1024).toFixed(1)} KB</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <Upload className="w-5 h-5 text-slate-500 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-slate-900">
+                    {hasProfileResume ? 'Upload a different resume (optional)' : 'Click to upload resume'}
+                  </p>
+                  <p className="text-xs text-slate-500">PDF or DOCX, up to 5 MB</p>
+                </div>
+              </>
+            )}
+          </label>
+          {hasProfileResume && !resumeFile && (
+            <p className="text-xs text-emerald-700 mt-1.5">
+              Your saved profile resume will be attached automatically.
+            </p>
+          )}
+        </div>
 
-        {/* Modal */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative w-full max-w-lg glass-card z-10"
-        >
-          {/* Header */}
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <h2 className="text-2xl font-bold text-white mb-1">Apply for Position</h2>
-              <p className="text-gray-400 text-sm">{jobTitle}</p>
+        <div>
+          <label htmlFor="modal-cover-letter" className="block text-sm font-medium text-slate-700 mb-1.5">
+            Cover letter <span className="text-slate-400 font-normal">(optional)</span>
+          </label>
+          <textarea
+            id="modal-cover-letter"
+            value={coverLetter}
+            onChange={(event) => setCoverLetter(event.target.value)}
+            disabled={isSubmitting}
+            rows={5}
+            maxLength={5000}
+            placeholder="Share a brief note about your relevant experience..."
+            className="input-field resize-y"
+          />
+        </div>
+
+        {isSubmitting && uploadProgress > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs text-slate-600">
+              <span>Uploading resume...</span>
+              <span className="font-medium tabular-nums">{uploadProgress}%</span>
             </div>
-            <button
-              onClick={handleClose}
-              disabled={isSubmitting}
-              className="p-2 rounded-lg hover:bg-white/10 transition-colors disabled:opacity-50"
-            >
-              <X className="w-5 h-5 text-gray-400" />
-            </button>
-          </div>
-
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Resume Upload */}
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Resume <span className="text-red-400">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="file"
-                  id="resume-upload"
-                  accept=".pdf,.docx"
-                  onChange={handleFileChange}
-                  disabled={isSubmitting}
-                  className="hidden"
-                />
-                <label
-                  htmlFor="resume-upload"
-                  className={`flex items-center justify-center gap-3 w-full px-4 py-6 border-2 border-dashed rounded-xl cursor-pointer transition-all ${
-                    resumeFile
-                      ? 'border-primary-500/50 bg-primary-500/5'
-                      : 'border-white/20 bg-white/5 hover:border-primary-500/30 hover:bg-white/10'
-                  } ${isSubmitting ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  {resumeFile ? (
-                    <>
-                      <FileText className="w-6 h-6 text-primary-400" />
-                      <div className="text-left flex-1">
-                        <p className="text-white font-medium">{resumeFile.name}</p>
-                        <p className="text-gray-400 text-xs">
-                          {(resumeFile.size / 1024).toFixed(1)} KB
-                        </p>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="w-6 h-6 text-gray-400" />
-                      <div className="text-center">
-                        <p className="text-white font-medium">Upload Resume</p>
-                        <p className="text-gray-400 text-xs">PDF or DOCX, max 5MB</p>
-                      </div>
-                    </>
-                  )}
-                </label>
-              </div>
-            </div>
-
-            {/* Cover Letter */}
-            <div>
-              <label htmlFor="cover-letter" className="block text-sm font-medium text-gray-300 mb-2">
-                Cover Letter <span className="text-gray-500 text-xs">(Optional)</span>
-              </label>
-              <textarea
-                id="cover-letter"
-                value={coverLetter}
-                onChange={(e) => setCoverLetter(e.target.value)}
-                disabled={isSubmitting}
-                rows={6}
-                placeholder="Tell us why you're a great fit for this position..."
-                className="input-field resize-none"
+            <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-blue-600 transition-all duration-150"
+                style={{ width: `${uploadProgress}%` }}
               />
             </div>
+          </div>
+        )}
 
-            {/* Upload Progress */}
-            {isSubmitting && uploadProgress > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-400">Uploading...</span>
-                  <span className="text-primary-400 font-medium">{uploadProgress}%</span>
-                </div>
-                <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${uploadProgress}%` }}
-                    className="h-full bg-gradient-to-r from-primary-500 to-secondary-500"
-                  />
-                </div>
-              </div>
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <button
+            type="button"
+            onClick={resetAndClose}
+            disabled={isSubmitting}
+            className="btn-secondary"
+          >
+            Cancel
+          </button>
+          <button type="submit" disabled={isSubmitting} className="btn-primary">
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Submitting...
+              </>
+            ) : (
+              'Submit application'
             )}
-
-            {/* Error Message */}
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-start gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20"
-              >
-                <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                <p className="text-red-400 text-sm">{error}</p>
-              </motion.div>
-            )}
-
-            {/* Actions */}
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleClose}
-                disabled={isSubmitting}
-                className="flex-1 btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || !resumeFile}
-                className="flex-1 btn-primary"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader className="w-4 h-4 animate-spin" />
-                    Submitting...
-                  </>
-                ) : (
-                  'Submit Application'
-                )}
-              </button>
-            </div>
-          </form>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

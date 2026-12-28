@@ -1,127 +1,131 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { LogIn, Mail, Lock, AlertCircle, ArrowLeft, Loader } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, Briefcase, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { extractApiError } from '../utils/formatters';
 
-const Login = () => {
+function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setError('');
-    setLoading(true);
 
+    if (!email.trim() || !password) {
+      setError('Please enter both your email address and password.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      const user = await login(email, password);
-      navigate(`/${user.role}/dashboard`);
+      const user = await login(email.trim(), password);
+      const fromPath = location.state?.from?.pathname;
+      if (fromPath && fromPath.startsWith(`/${user.role}`)) {
+        navigate(fromPath, { replace: true });
+      } else {
+        navigate(`/${user.role}/dashboard`, { replace: true });
+      }
     } catch (err) {
-      console.error(err);
-      setError(err.response?.data?.detail || 'Login failed. Please check your credentials.');
+      setError(extractApiError(err, 'Invalid email or password.'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md"
-      >
-        <Link 
-          to="/" 
-          className="inline-flex items-center text-gray-600 hover:text-blue-600 mb-8 transition-colors group"
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-12">
+      <div className="w-full max-w-md mx-auto">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 mb-6 transition-colors"
         >
-          <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-          Back to Home
+          <ArrowLeft className="w-4 h-4" />
+          Back to home
         </Link>
 
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-200 p-8">
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl mx-auto flex items-center justify-center mb-6 shadow-lg shadow-blue-500/30">
-              <LogIn className="w-8 h-8 text-white" />
+        <div className="surface-card p-8">
+          <div className="mb-7">
+            <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center mb-4">
+              <Briefcase className="w-5 h-5 text-white" />
             </div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">Welcome Back</h2>
-            <p className="text-gray-600">Sign in to continue your journey</p>
+            <h1 className="text-2xl font-semibold text-slate-900">Sign in to SmartHire</h1>
+            <p className="text-sm text-slate-600 mt-1">
+              Enter your credentials to access your dashboard.
+            </p>
           </div>
 
           {error && (
-            <motion.div 
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-start gap-3"
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm"
             >
-              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
-            </motion.div>
+            </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700 ml-1">Email Address</label>
-              <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="input-field pl-12"
-                  placeholder="name@company.com"
-                />
-              </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="login-email" className="block text-sm font-medium text-slate-700 mb-1.5">
+                Email address
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                className="input-field"
+              />
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700 ml-1">Password</label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="input-field pl-12"
-                  placeholder="••••••••"
-                />
-              </div>
+            <div>
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700 mb-1.5">
+                Password
+              </label>
+              <input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter your password"
+                className="input-field"
+              />
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full btn-primary py-4 text-lg"
-            >
+            <button type="submit" disabled={loading} className="w-full btn-primary py-2.5 mt-2">
               {loading ? (
-                <Loader className="w-6 h-6 animate-spin" />
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Signing in...
+                </>
               ) : (
-                'Sign In'
+                'Sign in'
               )}
             </button>
           </form>
 
-          <div className="mt-8 text-center">
-            <p className="text-gray-600">
-              Don't have an account?{' '}
-              <Link
-                to="/register"
-                className="text-blue-600 font-semibold hover:text-blue-700 transition-colors"
-              >
-                Create Account
-              </Link>
-            </p>
-          </div>
+          <p className="mt-6 text-center text-sm text-slate-600">
+            Don&apos;t have an account?{' '}
+            <Link to="/register" className="font-medium text-blue-600 hover:text-blue-700">
+              Create one
+            </Link>
+          </p>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
-};
+}
 
 export default Login;

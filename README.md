@@ -1,305 +1,300 @@
-# 🚀 SmartHire ATS - Applicant Tracking System
+# SmartHire ATS
 
-A modern, simple, and efficient Applicant Tracking System built with React and FastAPI. SmartHire helps HR professionals manage job postings and candidates find their dream jobs with ease.
-
-## 👨‍💻 Author
-
-**Prashanth Nemadi**
-
-- 🔗 GitHub: [github.com/prashanthnemadi18](https://github.com/prashanthnemadi18)
-- 💼 LinkedIn: [linkedin.com/in/prashanth-nemadi](https://www.linkedin.com/in/prashanth-nemadi/)
+SmartHire ATS is a full-stack Applicant Tracking System built with **React** and **FastAPI** backed by **MongoDB**. It supports two roles — **Recruiters (HR)** and **Candidates** — with JWT authentication, role-based access control, PDF/DOCX resume parsing, and TF-IDF + skill-overlap candidate matching.
 
 ---
 
-## 📋 About The Project
+## Problem Statement
 
-SmartHire ATS is a full-stack web application that streamlines the hiring process. It provides two distinct user experiences:
-
-- **HR Dashboard**: Post jobs, manage applications, and track candidates
-- **Candidate Dashboard**: Browse jobs, apply with one click, and track application status
-
-The application features a clean, simple, and traditional design focused on usability and clarity.
+Hiring teams often review resumes manually across spreadsheets and email threads, while candidates receive little visibility into where their application stands. SmartHire centralizes job posting, resume intake, skill-based ranking, and application status tracking in one web application.
 
 ---
 
-## ✨ Features
+## Features
 
-### For HR Professionals
-- 📝 Create and manage job postings
-- 👥 View and manage candidate applications
-- 📊 Track hiring analytics and statistics
-- ✅ Update application status (Pending, Reviewed, Shortlisted, Rejected)
-- 🎯 AI-powered candidate matching scores
+### Recruiters (HR)
+- Create, edit, publish, close, draft, and delete job postings
+- View applicants per job sorted by automated match score
+- Inspect matched skills, education, CGPA, experience, and cover letters
+- Download candidate resumes safely with sanitized filenames
+- Update application status (`pending`, `reviewed`, `shortlisted`, `rejected`)
+- View recruiter-scoped analytics (total jobs, active jobs, applications, pending, shortlisted)
 
-### For Candidates
-- 🔍 Browse and search available jobs
-- 📄 Upload resume and manage profile
-- 💼 Apply to jobs with cover letters
-- 📈 Track application status in real-time
-- 🎯 View match scores for each application
+### Candidates
+- Maintain a reusable profile with skills, education, CGPA (0–10), experience, and default resume
+- Browse and filter active jobs by keyword and employment type
+- Apply using either the saved profile resume or a newly uploaded PDF/DOCX file (up to 5 MB)
+- View automated match scores and track application status updates in real time
 
 ---
 
-## 🛠️ Technologies Used
+## Technology Stack
 
 ### Frontend
-- **React** - UI library
-- **React Router** - Navigation
-- **Tailwind CSS** - Styling
-- **Axios** - HTTP requests
-- **CRACO** - Create React App Configuration Override
+- **React 18** with **React Router v6** (route-level code splitting via `React.lazy`)
+- **Tailwind CSS** with a neutral slate + blue design system
+- **Axios** centralized API client with auth interceptors
+- **Framer Motion** (subtle modal/drawer transitions, respects `prefers-reduced-motion`)
+- **Lucide React** icons
+- **CRACO** (`@/*` alias & PostCSS configuration)
 
 ### Backend
-- **FastAPI** - Python web framework
-- **MongoDB** - NoSQL database
-- **PyMongo** - MongoDB driver
-- **JWT** - Authentication
-- **Bcrypt** - Password hashing
-- **Python-Multipart** - File uploads
+- **FastAPI** (modular routers, Pydantic v2 validation, lifespan hooks)
+- **Motor** (async MongoDB driver) with unique and query indexes
+- **PyJWT** + **bcrypt** for stateless authentication and password hashing
+- **scikit-learn** (`TfidfVectorizer` + cosine similarity) for resume-to-job matching
+- **PyPDF2** & **python-docx** for PDF/DOCX text extraction
 
 ---
 
-## 📁 Project Structure
+## System Architecture
 
+```mermaid
+flowchart LR
+    UI["React SPA (frontend/)"] -->|REST + Bearer JWT| API["FastAPI App (backend/main.py)"]
+    API --> Routers["Routers: auth, jobs, candidate, applications, hr"]
+    Routers --> Services["Services: matching, file validation, job queries"]
+    Routers --> Security["Security: bcrypt, PyJWT, RBAC dependencies"]
+    Services --> DB[("MongoDB (Motor async client)")]
+    Routers --> DB
 ```
-SmartHire-ATS/
-│
+
+### Matching Score Formula
+Each application receives a score from `0` to `100`:
+- **70%** TF-IDF cosine similarity between resume text and job description + required skills
+- **30%** Exact word-boundary skill overlap between required job skills and candidate resume/profile skills
+
+---
+
+## Folder Structure
+
+```text
+Smart-Hire-ATS/
 ├── backend/
-│   ├── server.py              # FastAPI application
-│   ├── requirements.txt       # Python dependencies
-│   └── .env                   # Backend environment variables
-│
+│   ├── app/
+│   │   ├── config.py              # Environment config & production secret checks
+│   │   ├── database.py            # Async Motor client & index initialization
+│   │   ├── security.py            # Password hashing, JWT helpers, RBAC guards
+│   │   ├── schemas/               # Pydantic request/response models
+│   │   │   ├── auth.py
+│   │   │   ├── candidate.py
+│   │   │   ├── job.py
+│   │   │   └── application.py
+│   │   ├── services/              # Pure business logic & query helpers
+│   │   │   ├── file_validation.py
+│   │   │   ├── jobs_service.py
+│   │   │   └── matching.py
+│   │   └── routers/               # HTTP endpoints by domain
+│   │       ├── auth.py
+│   │       ├── candidate.py
+│   │       ├── jobs.py
+│   │       ├── applications.py
+│   │       ├── hr.py
+│   │       └── health.py
+│   ├── tests/
+│   │   └── test_core.py           # Unit tests for validation, auth, matching
+│   ├── main.py                    # FastAPI app factory, CORS, error handler
+│   ├── server.py                  # Compatibility shim for `uvicorn server:app`
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   └── .env.example
 ├── frontend/
+│   ├── public/
+│   │   └── index.html
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── Navbar.js           # Navigation bar
-│   │   │   └── ProtectedRoute.js   # Route protection
+│   │   │   ├── ui/                # Badge, EmptyState, LoadingSkeleton, Modal, StatCard
+│   │   │   ├── ApplicantCard.js
+│   │   │   ├── ApplicationModal.js
+│   │   │   ├── CandidateProfileModal.js
+│   │   │   ├── ErrorBoundary.js
+│   │   │   ├── JobFormModal.js
+│   │   │   ├── JobListingsSection.js
+│   │   │   ├── Navbar.js
+│   │   │   └── ProtectedRoute.js
 │   │   ├── context/
-│   │   │   └── AuthContext.js      # Authentication context
+│   │   │   ├── AuthContext.js
+│   │   │   └── ToastContext.js
 │   │   ├── pages/
-│   │   │   ├── Home.js             # Landing page
-│   │   │   ├── Login.js            # Login page
-│   │   │   ├── Register.js         # Registration page
-│   │   │   ├── HRDashboard.js      # HR dashboard
-│   │   │   ├── CandidateDashboard.js  # Candidate dashboard
-│   │   │   ├── JobList.js          # Job listings
-│   │   │   └── JobDetails.js       # Job details & apply
-│   │   ├── App.js              # Main app component
-│   │   ├── index.js            # Entry point
-│   │   └── index.css           # Global styles
-│   ├── public/
-│   │   └── index.html          # HTML template
-│   ├── package.json            # Node dependencies
-│   ├── tailwind.config.js      # Tailwind configuration
-│   ├── craco.config.js         # CRACO configuration
-│   └── .env                    # Frontend environment variables
-│
-├── .gitignore                  # Git ignore file
-└── README.md                   # Project documentation
+│   │   │   ├── Home.js
+│   │   │   ├── Login.js
+│   │   │   ├── Register.js
+│   │   │   ├── JobList.js
+│   │   │   ├── JobDetails.js
+│   │   │   ├── CandidateDashboard.js
+│   │   │   ├── HRDashboard.js
+│   │   │   └── NotFound.js
+│   │   ├── services/
+│   │   │   └── api.js             # Single Axios instance + domain API modules
+│   │   ├── utils/
+│   │   │   ├── formatters.js      # Dates, error extraction, file validation
+│   │   │   └── status.js          # Status badges & match score tiers
+│   │   ├── App.js
+│   │   ├── index.css
+│   │   └── index.js
+│   ├── .env.example
+│   ├── craco.config.js
+│   ├── jsconfig.json
+│   ├── package.json
+│   └── tailwind.config.js
+├── .gitignore
+└── README.md
 ```
 
 ---
 
-## 📦 Requirements
+## Local Setup
 
-### Backend Requirements
-- Python 3.8+
-- MongoDB 4.0+
-- pip (Python package manager)
-
-### Frontend Requirements
-- Node.js 14+
-- npm or yarn
-
----
-
-## 🚀 Installation & Setup
+### Prerequisites
+- Python 3.10+
+- Node.js 18+
+- MongoDB 5.0+ (local service or Atlas connection string)
 
 ### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/prashanthnemadi18/SmartHire-ATS.git
-cd SmartHire-ATS
+cd Smart-Hire-ATS
 ```
 
-### 2. Setup MongoDB
-
-Make sure MongoDB is installed and running on your system:
+### 2. Backend Setup
 
 ```bash
-# Start MongoDB service
-mongod
-```
-
-### 3. Backend Setup
-
-```bash
-# Navigate to backend directory
 cd backend
+python -m venv .venv
 
-# Create virtual environment (optional but recommended)
-python -m venv venv
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
 
-# Activate virtual environment
-# On Windows:venv\Scripts\activate
-venv\Scripts\activate
-# On Mac/Linux:
-source venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
-
-# Create .env file
-# Add the following:
-# MONGODB_URL=mongodb://localhost:27017
-# JWT_SECRET=your_secret_key_here
-# DATABASE_NAME=smarthire_db
-
-# Run the backend server
-python -m uvicorn server:app --reload --host 0.0.0.0 --port 8000
+copy .env.example .env   # On macOS/Linux: cp .env.example .env
 ```
 
-Backend will run on: `http://localhost:8000`
-
-### 4. Frontend Setup
-
-Open a new terminal:
+Generate a strong JWT secret:
 
 ```bash
-# Navigate to frontend directory
-cd frontend
-
-# Install dependencies
-npm install
-
-# Create .env file
-# Add the following:
-# REACT_APP_BACKEND_URL=http://localhost:8000
-
-# Run the frontend
-npm run start:craco
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Frontend will run on: `http://localhost:3000`
+Update `backend/.env` with your MongoDB URL and secret, then start the server:
+
+```bash
+uvicorn main:app --reload --port 8000
+```
+
+Interactive OpenAPI docs are available at `http://localhost:8000/docs`.
+
+### 3. Frontend Setup
+
+```bash
+cd frontend
+npm install
+copy .env.example .env   # On macOS/Linux: cp .env.example .env
+npm start
+```
+
+The app runs at `http://localhost:3000`.
 
 ---
 
-## 🎯 How It Works
+## Environment Variables
 
-### User Registration & Login
-1. Users register as either **HR** or **Candidate**
-2. Credentials are securely stored with bcrypt password hashing
-3. JWT tokens are used for authentication
+### Backend (`backend/.env`)
 
-### For HR Users
-1. **Create Jobs**: Post new job openings with required skills and details
-2. **Manage Applications**: View all applications for each job
-3. **Review Candidates**: See candidate profiles, match scores, and resumes
-4. **Update Status**: Change application status through the workflow
-5. **Analytics**: View hiring statistics and metrics
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `MONGO_URL` | Yes | — | MongoDB connection URI |
+| `DB_NAME` | No | `smarthire_db` | Database name |
+| `JWT_SECRET` | Yes | — | Signing key (≥32 chars required in `production`) |
+| `JWT_EXPIRATION_HOURS` | No | `24` | Token lifetime in hours |
+| `ENVIRONMENT` | No | `development` | `development` or `production` |
+| `CORS_ORIGINS` | No | `http://localhost:3000` | Comma-separated allowed origins (no `*` in `production`) |
+| `MAX_RESUME_SIZE_MB` | No | `5` | Maximum uploaded resume size in MB |
+| `PORT` | No | `8000` | Server port |
 
-### For Candidates
-1. **Build Profile**: Add skills, education, experience, and upload resume
-2. **Browse Jobs**: Search and filter available job postings
-3. **Apply**: Submit applications with optional cover letters
-4. **Track Progress**: Monitor application status in real-time
-5. **Match Scores**: See how well you match each job (AI-powered)
+### Frontend (`frontend/.env`)
 
-### AI Matching Algorithm
-The system calculates match scores based on:
-- Skills overlap between candidate and job requirements
-- Experience level match
-- Education requirements
-- CGPA (if applicable)
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `REACT_APP_BACKEND_URL` | No | `http://localhost:8000` | Backend origin URL (no trailing slash) |
 
 ---
 
-## 🎨 Design Philosophy
+## API Overview
 
-SmartHire features a **simple, clean, and traditional** design:
-
-- ✅ White backgrounds for clarity
-- ✅ Blue primary color (#3b82f6) for consistency
-- ✅ Minimal animations for smooth experience
-- ✅ Clear layouts for easy navigation
-- ✅ Simple icons (emojis) for visual appeal
-- ✅ Mobile-responsive design
-
----
-
-## 🔐 Security Features
-
-- Password hashing with bcrypt
-- JWT-based authentication
-- Protected routes on frontend and backend
-- Secure file upload handling
-- Environment variables for sensitive data
-
----
-
-## 📱 API Endpoints
+Base URL: `http://localhost:8000/api`
 
 ### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login user
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/auth/register` | Public | Register a `candidate` or `hr` account |
+| `POST` | `/auth/login` | Public | Authenticate and receive a Bearer JWT |
+| `GET` | `/auth/me` | Bearer | Get current authenticated user |
 
 ### Jobs
-- `GET /api/jobs` - Get all active jobs
-- `GET /api/jobs/{job_id}` - Get job details
-- `POST /api/jobs` - Create job (HR only)
-- `PUT /api/jobs/{job_id}/status` - Update job status (HR only)
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/jobs` | Public | List jobs (supports `status`, `search`, `job_type`) |
+| `GET` | `/jobs/{job_id}` | Public | Get job details |
+| `POST` | `/jobs` | HR | Create a job posting |
+| `PUT` | `/jobs/{job_id}` | HR (owner) | Update a job posting |
+| `PUT` | `/jobs/{job_id}/status` | HR (owner) | Update job status (`{ "status": "active" \| "draft" \| "closed" }`) |
+| `DELETE` | `/jobs/{job_id}` | HR (owner) | Delete a job and its applications |
 
-### Applications
-- `POST /api/applications` - Apply to job (Candidate only)
-- `GET /api/candidate/applications` - Get my applications
-- `GET /api/hr/applications/{job_id}` - Get job applications (HR only)
-- `PUT /api/hr/applications/{app_id}/status` - Update application status (HR only)
+### Candidate
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/candidate/profile` | Candidate | Get saved profile & resume status |
+| `PUT` | `/candidate/profile` | Candidate | Update skills, education, CGPA, experience |
+| `POST` | `/candidate/upload-resume` | Candidate | Upload default PDF/DOCX resume |
+| `GET` | `/candidate/applications` | Candidate | List own applications |
+| `GET` | `/candidate/analytics` | Candidate | Get application summary & average match score |
 
-### Profile
-- `GET /api/candidate/profile` - Get candidate profile
-- `PUT /api/candidate/profile` - Update candidate profile
-- `POST /api/candidate/upload-resume` - Upload resume
-
-### Analytics
-- `GET /api/hr/analytics` - Get HR analytics
-- `GET /api/candidate/analytics` - Get candidate analytics
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the project
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+### Applications & HR
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/applications` | Candidate | Submit job application (`multipart/form-data`) |
+| `GET` | `/hr/jobs` | HR | List jobs created by the authenticated recruiter |
+| `GET` | `/hr/applications/{job_id}` | HR (owner) | List applications for a job sorted by match score |
+| `PUT` | `/hr/applications/{application_id}/status` | HR (owner) | Update status (`{ "status": "pending" \| "reviewed" \| "shortlisted" \| "rejected" }`) |
+| `GET` | `/hr/download-resume/{candidate_id}?job_id=...` | HR (owner) | Download candidate resume |
+| `GET` | `/hr/analytics` | HR | Get recruiter-scoped hiring metrics |
 
 ---
 
-## 📄 License
+## Testing
 
-This project is open source and available under the MIT License.
+```bash
+# Backend unit tests
+cd backend
+pip install -r requirements-dev.txt
+pytest
 
----
-
-## 📞 Contact
-
-**Prashanth Nemadi**
-
-- GitHub: [@prashanthnemadi18](https://github.com/prashanthnemadi18)
-- LinkedIn: [Prashanth Nemadi](https://www.linkedin.com/in/prashanth-nemadi/)
-
----
-
-## 🙏 Acknowledgments
-
-- React team for the amazing framework
-- FastAPI for the modern Python web framework
-- Tailwind CSS for the utility-first CSS framework
-- MongoDB for the flexible database solution
+# Frontend build verification
+cd frontend
+npm run build
+```
 
 ---
 
-**Made with ❤️ by Prashanth Nemadi**
+## Screenshots
+
+Add screenshots to `docs/screenshots/` and link them here (e.g., landing page, job board, recruiter dashboard, candidate dashboard).
+
+---
+
+## Future Improvements
+
+- Move binary resume storage from MongoDB documents to S3 / cloud object storage (presigned URLs)
+- Add integration tests against a test MongoDB instance or mocked Motor collections
+- Add email notifications when application status changes
+- Add pagination on job listings and applicant lists
+- Add password reset and email verification flows
+
+---
+
+## License
+
+MIT License — see project repository for details.
